@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "notebooks" / "EEE_project_train_15class.ipynb"
+OUT = HERE.parent / "notebooks" / "roadwatch_train_15class.ipynb"
 
 
 # nbformat joins a list-valued `source` with "" -- each element must therefore
@@ -37,7 +37,7 @@ def writefile(name: str, path: Path) -> dict:
 
 cells = [
     md("""
-# EEE_project -> YOLOv9 vehicle detection (15 classes)
+# RoadWatch -> YOLOv9 vehicle detection (15 classes)
 
 Reproduces arXiv:2410.08230 (YOLOv9-C, mAP@0.5 = 0.934) on the BD vehicle dataset.
 
@@ -60,9 +60,9 @@ print("GPU:", gpu or "NONE -- enable the T4 accelerator in the right-hand panel"
 
 TMP  = Path("/kaggle/temp"); TMP.mkdir(parents=True, exist_ok=True)
 RAW  = TMP / "raw"
-YOLO = TMP / "eee_project_yolo"
+YOLO = TMP / "roadwatch_yolo"
 WORK = Path("/kaggle/working"); WORK.mkdir(exist_ok=True)
-ZIP  = TMP / "eee_project_data.zip"
+ZIP  = TMP / "roadwatch_data.zip"
 URL  = "https://data.mendeley.com/public-api/zip/pwyyg8zmk5/download/2"
 
 def disk_free_gb():
@@ -189,7 +189,7 @@ print(f"wrote {OUT} ({len(cells)} cells)")
 # needs uploading.
 rf_cells = [
     md("""
-# EEE_project -> YOLOv9 vehicle detection (10 classes)
+# RoadWatch -> YOLOv9 vehicle detection (10 classes)
 
 Trains on the **already-converted** 10-class export — the same data as `archive.zip`,
 mounted from Kaggle so there is nothing to upload.
@@ -199,9 +199,10 @@ Know what this is before you rely on it:
 * **10 classes**, not 15 — no boat, horsecart, launch, tractor, wheelbarrow.
 * **5,205 images**, not 9,058 (train 3,643 / valid 1,044 / test 518).
 * Images were resized **640x640 "Stretch"**, which distorts aspect ratio. Run
-  inference with `live_detect.py --stretch` so preprocessing matches training.
+  inference with `detect.py` (stretch preprocessing is the default) so it
+  matches training; pass `--no-stretch` only for a letterbox-trained model.
 
-For the paper's 15-class result use `EEE_project_train_15class.ipynb` instead.
+For the paper's 15-class result use `roadwatch_train_15class.ipynb` instead.
 """),
     code("""
 import os, subprocess, sys, glob
@@ -265,6 +266,6 @@ for f in sorted(WORK.glob('*.pt')) + sorted(WORK.glob('*.onnx')) + sorted(WORK.g
 ]
 
 rf_nb = {"cells": rf_cells, "metadata": nb["metadata"], "nbformat": 4, "nbformat_minor": 5}
-RF_OUT = HERE.parent / "notebooks" / "EEE_project_train_10class.ipynb"
+RF_OUT = HERE.parent / "notebooks" / "roadwatch_train_10class.ipynb"
 RF_OUT.write_text(json.dumps(rf_nb, indent=1))
 print(f"wrote {RF_OUT} ({len(rf_cells)} cells)")

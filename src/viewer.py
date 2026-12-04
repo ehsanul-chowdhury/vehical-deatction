@@ -9,7 +9,7 @@ import cv2
 from .camera import Camera
 from .detector import draw
 
-WINDOW = "EEE_project - q to quit"
+WINDOW = "RoadWatch - press q to quit"
 
 
 def run(camera: Camera, detector, classes, save_path=None) -> int:

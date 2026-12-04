@@ -113,7 +113,7 @@ def session(src: Path, url: str, width: int, height: int, fps: float,
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Serve a video file over RTSP on localhost.")
-    ap.add_argument("--source", default="demo/dhaka/EEE_project_demo.mp4")
+    ap.add_argument("--source", default="demo/dhaka/roadwatch_demo.mp4")
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8554)
     ap.add_argument("--path", default="live")

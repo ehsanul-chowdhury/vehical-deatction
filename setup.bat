@@ -4,7 +4,7 @@ setlocal
 cd /d "%~dp0"
 
 echo ============================================
-echo   EEE_project - vehicle detection setup
+echo   RoadWatch - vehicle detection setup
 echo ============================================
 echo.
 
@@ -61,16 +61,18 @@ if errorlevel 1 (
 echo   done.
 echo.
 
-REM -- 4. Optional speedup -----------------------------------------------
-REM Failure here is not fatal: detector.py falls back to the OpenCV DNN
-REM backend, which works everywhere but is about half the speed.
-echo Installing onnxruntime ^(optional, about 2x faster^) ...
+REM -- 4. Inference backend ----------------------------------------------
+REM onnxruntime is the fast path. This installs the CPU build, which works
+REM everywhere; failure is not fatal because detector.py falls back to the
+REM OpenCV DNN backend. On an NVIDIA CUDA machine, uninstall this afterwards
+REM and `pip install onnxruntime-gpu` instead for real-time speed.
+echo Installing onnxruntime ^(CPU build; see README for the GPU build^) ...
 "%VPY%" -m pip install onnxruntime --quiet >nul 2>&1
 if errorlevel 1 (
     echo   [skipped] No onnxruntime wheel for this Python version.
     echo             The slower OpenCV DNN backend will be used instead.
 ) else (
-    echo   done.
+    echo   done. CUDA users: pip install onnxruntime-gpu for GPU inference.
 )
 echo.
 
@@ -91,18 +93,18 @@ echo ============================================
 echo   Checking files not stored in git
 echo ============================================
 set "READY=1"
-if exist "models\EEE_project_yolov9s.onnx" (
-    echo   [ok]      models\EEE_project_yolov9s.onnx
+if exist "models\roadwatch_yolov9s.onnx" (
+    echo   [ok]      models\roadwatch_yolov9s.onnx
 ) else (
-    echo   [MISSING] models\EEE_project_yolov9s.onnx
+    echo   [MISSING] models\roadwatch_yolov9s.onnx
     echo             Model weights are too large for git. Copy the .onnx
     echo             file into the models\ folder before running.
     set "READY=0"
 )
-if exist "demo\dhaka\EEE_project_demo.mp4" (
-    echo   [ok]      demo\dhaka\EEE_project_demo.mp4
+if exist "demo\dhaka\roadwatch_demo.mp4" (
+    echo   [ok]      demo\dhaka\roadwatch_demo.mp4
 ) else (
-    echo   [absent]  demo\dhaka\EEE_project_demo.mp4
+    echo   [absent]  demo\dhaka\roadwatch_demo.mp4
     echo             Only needed by run-demo.bat. Live camera and webcam
     echo             sources work without it.
 )

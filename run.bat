@@ -13,8 +13,8 @@ if not exist ".venv\Scripts\python.exe" (
     exit /b 1
 )
 
-if not exist "models\EEE_project_yolov9s.onnx" (
-    echo [ERROR] Missing models\EEE_project_yolov9s.onnx
+if not exist "models\roadwatch_yolov9s.onnx" (
+    echo [ERROR] Missing models\roadwatch_yolov9s.onnx
     echo         Model weights are not stored in git. Copy the .onnx file
     echo         into the models\ folder, then run this again.
     echo.

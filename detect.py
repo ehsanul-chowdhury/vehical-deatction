@@ -26,7 +26,7 @@ from src.server import Pipeline, serve
 from src import viewer
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_MODEL = HERE / "models" / "EEE_project_yolov9s.onnx"
+DEFAULT_MODEL = HERE / "models" / "roadwatch_yolov9s.onnx"
 
 # Stream path differs per manufacturer; these cover most cameras sold locally.
 RTSP_PATHS = {
@@ -116,6 +116,13 @@ def main() -> int:
     ap.add_argument("--iou", type=float, default=0.45)
     ap.add_argument("--no-stretch", action="store_true",
                     help="use letterbox preprocessing (only for letterbox-trained models)")
+    ap.add_argument("--device", type=int, default=0,
+                    help="GPU index for the CUDA/TensorRT provider")
+    ap.add_argument("--half", action="store_true",
+                    help="run FP16 on the GPU (faster, negligible accuracy loss)")
+    ap.add_argument("--providers", default=None,
+                    help="comma list of onnxruntime providers, e.g. "
+                         "CUDAExecutionProvider,CPUExecutionProvider")
     ap.add_argument("--connect", action="store_true",
                     help="let viewers set the source from the browser; needs --token off localhost")
     ap.add_argument("--window", action="store_true", help="desktop window instead of browser")
@@ -139,8 +146,10 @@ def main() -> int:
 
     source = resolve_source(args)
     classes = load_classes(args.model, args.names)
+    providers = [p.strip() for p in args.providers.split(",") if p.strip()] if args.providers else None
     detector = Detector(args.model, args.imgsz, args.conf, args.iou,
-                        classes, stretch=not args.no_stretch)
+                        classes, stretch=not args.no_stretch,
+                        providers=providers, device_id=args.device, half=args.half)
 
     print(f"model   {args.model.name}  ({len(classes)} classes)")
     print(f"backend {detector.backend}")

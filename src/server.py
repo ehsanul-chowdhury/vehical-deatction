@@ -17,10 +17,10 @@ from .camera import Camera
 from .detector import draw
 
 PAGE = r"""<!doctype html><meta charset=utf-8>
-<title>EEE_project - live</title>
+<title>RoadWatch - live</title>
 <meta name=viewport content="width=device-width,initial-scale=1">
 <style>
-/* shadcn/ui design tokens - dark (slate) */
+/* Dark slate design tokens (HSL triples, used via hsl(var(--x))). */
 :root{
   --background:222.2 84% 4.9%;  --foreground:210 40% 98%;
   --popover:222.2 84% 4.9%;     --popover-foreground:210 40% 98%;
@@ -28,9 +28,9 @@ PAGE = r"""<!doctype html><meta charset=utf-8>
   --secondary:217.2 32.6% 17.5%;--secondary-foreground:210 40% 98%;
   --muted:217.2 32.6% 17.5%;    --muted-foreground:215 20.2% 65.1%;
   --accent:217.2 32.6% 17.5%;   --accent-foreground:210 40% 98%;
-  --destructive:0 62.8% 50%;
+  --destructive:0 62.8% 50%;    --success:142 71% 45%;
   --border:217.2 32.6% 17.5%;   --input:217.2 32.6% 17.5%;
-  --ring:212.7 26.8% 83.9%;     --radius:0.5rem;
+  --ring:212.7 26.8% 83.9%;     --radius:0.6rem;
 }
 *{box-sizing:border-box}
 html,body{height:100%}
@@ -40,22 +40,54 @@ body{margin:0;background:#000;color:hsl(var(--foreground));overflow:hidden;
 
 #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
 #video{width:100%;height:100%;object-fit:contain;display:none}
-#idle{text-align:center;padding:24px;color:hsl(var(--muted-foreground))}
+
+/* top bar - brand + live indicator */
+#top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:10px;
+     padding:14px 18px;z-index:10;
+     background:linear-gradient(rgba(0,0,0,.75),transparent);transition:opacity .25s}
+#top.hide{opacity:0;pointer-events:none}
+.brand{display:flex;align-items:center;gap:9px;font-weight:600;letter-spacing:-.01em;
+       font-size:15px}
+.brand svg{width:20px;height:20px;color:#60a5fa}
+.pill{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 11px;
+      border-radius:999px;font-size:12px;font-weight:500;
+      background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.1);
+      color:hsl(var(--muted-foreground));backdrop-filter:blur(8px)}
+.dot{width:8px;height:8px;border-radius:999px;background:hsl(var(--muted-foreground))}
+.pill.on{color:hsl(var(--foreground))}
+.pill.on .dot{background:hsl(var(--success));box-shadow:0 0 0 0 hsl(var(--success)/.7);
+              animation:ping 1.8s cubic-bezier(0,0,.2,1) infinite}
+.pill.warn .dot{background:#fbbf24}
+@keyframes ping{0%{box-shadow:0 0 0 0 hsl(var(--success)/.6)}
+                70%,100%{box-shadow:0 0 0 7px hsl(var(--success)/0)}}
+
+/* idle / empty state */
+#idle{text-align:center;padding:24px;color:hsl(var(--muted-foreground));max-width:360px}
+#idle .icon{width:46px;height:46px;margin:0 auto 14px;color:hsl(var(--muted-foreground));
+            opacity:.7}
 #idle h2{font-size:18px;font-weight:600;margin:0 0 6px;color:hsl(var(--foreground));
          letter-spacing:-.01em}
+#idle p{margin:0 0 18px}
 
 /* bottom bar */
 #bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:12px;align-items:center;
      padding:16px 18px;background:linear-gradient(transparent,rgba(0,0,0,.85));
      transition:opacity .25s}
 #bar.hide{opacity:0;pointer-events:none}
-#meta{flex:1;display:flex;gap:14px;align-items:baseline;min-width:0}
+#meta{flex:1;display:flex;gap:10px 16px;align-items:center;min-width:0;flex-wrap:wrap}
 #stats{font-variant-numeric:tabular-nums;color:hsl(var(--foreground));
-       font-size:13px;font-weight:500;white-space:nowrap}
+       font-size:13px;font-weight:600;white-space:nowrap}
+#stats .dim{color:hsl(var(--muted-foreground));font-weight:500}
+#chips{display:flex;gap:6px;flex-wrap:wrap;min-width:0}
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;
+      border-radius:999px;font-size:12px;font-weight:500;
+      background:hsl(var(--secondary));color:hsl(var(--secondary-foreground))}
+.chip b{font-variant-numeric:tabular-nums;color:#93c5fd}
 #srcLabel{color:hsl(var(--muted-foreground));white-space:nowrap;overflow:hidden;
-          text-overflow:ellipsis;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+          text-overflow:ellipsis;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;
+          max-width:100%}
 
-/* shadcn button */
+/* buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;
      white-space:nowrap;border-radius:calc(var(--radius) - 2px);font-size:14px;
      font-weight:500;cursor:pointer;transition:background-color .15s,color .15s;
@@ -65,8 +97,6 @@ body{margin:0;background:#000;color:hsl(var(--foreground));overflow:hidden;
 .btn svg{width:16px;height:16px;flex:none}
 .btn-default{background:hsl(var(--primary));color:hsl(var(--primary-foreground))}
 .btn-default:hover{background:hsl(var(--primary)/.9)}
-.btn-secondary{background:hsl(var(--secondary));color:hsl(var(--secondary-foreground))}
-.btn-secondary:hover{background:hsl(var(--secondary)/.8)}
 .btn-outline{border-color:hsl(var(--border));background:transparent;
              color:hsl(var(--foreground))}
 .btn-outline:hover{background:hsl(var(--accent));color:hsl(var(--accent-foreground))}
@@ -75,7 +105,7 @@ body{margin:0;background:#000;color:hsl(var(--foreground));overflow:hidden;
            backdrop-filter:blur(8px);border-color:rgba(255,255,255,.12)}
 .btn-ghost:hover{background:hsl(var(--accent))}
 
-/* shadcn dialog */
+/* dialog */
 #overlay{position:fixed;inset:0;background:rgb(0 0 0/.8);display:none;
          align-items:center;justify-content:center;padding:16px;z-index:50}
 #overlay.show{display:flex;animation:fade .15s ease-out}
@@ -93,8 +123,13 @@ body{margin:0;background:#000;color:hsl(var(--foreground));overflow:hidden;
        display:inline-flex}
 #close:hover{opacity:1}
 #close svg{width:16px;height:16px}
+.examples{display:flex;flex-wrap:wrap;gap:6px}
+.examples button{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer;
+       background:hsl(var(--secondary));color:hsl(var(--secondary-foreground));
+       border:1px solid hsl(var(--border));border-radius:999px;height:26px;padding:0 10px}
+.examples button:hover{background:hsl(var(--accent))}
 
-/* shadcn input */
+/* input */
 .input{display:flex;height:40px;width:100%;border-radius:calc(var(--radius) - 2px);
        border:1px solid hsl(var(--input));background:transparent;padding:8px 12px;
        font:13px ui-monospace,SFMono-Regular,Menlo,monospace;
@@ -105,21 +140,39 @@ body{margin:0;background:#000;color:hsl(var(--foreground));overflow:hidden;
 .footer{display:flex;justify-content:flex-end;gap:8px}
 #msg{font-size:13px;min-height:1.25em;color:hsl(var(--muted-foreground))}
 #msg.err{color:hsl(var(--destructive))}
-#msg.ok{color:#4ade80}
+#msg.ok{color:hsl(var(--success))}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
 </style>
+
+<div id=top class=hide>
+  <span class=brand>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9L18 10c-.5-1.2-1.2-2.4-2-3.4C15.3 5.6 14.2 5 13 5H6c-.9 0-1.6.5-2 1.3L2.4 10C1.6 10.2 1 11 1 12v4c0 .6.4 1 1 1h2"/>
+      <circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>
+    </svg>
+    RoadWatch
+  </span>
+  <span id=statusPill class=pill><span class=dot></span><span id=statusText>starting</span></span>
+</div>
 
 <div id=stage>
   <img id=video alt="live detection">
   <div id=idle>
+    <svg class=icon viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"
+         stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="m22 8-6 4 6 4V8Z"/><rect width="14" height="12" x="2" y="6" rx="2" ry="2"/>
+    </svg>
     <h2>No source connected</h2>
-    <div>Open the camera picker to connect a stream.</div>
+    <p>Connect an RTSP camera, a webcam or a video file to start detecting.</p>
+    <button id=idleBtn class="btn btn-default">Connect a source</button>
   </div>
 </div>
 
 <div id=bar>
   <div id=meta>
     <span id=stats>starting&hellip;</span>
+    <span id=chips></span>
     <span id=srcLabel></span>
   </div>
   <button id=srcBtn class="btn btn-ghost btn-icon" title="Source" aria-label="Source">
@@ -146,12 +199,16 @@ body{margin:0;background:#000;color:hsl(var(--foreground));overflow:hidden;
       </svg>
     </button>
     <div>
-      <h2 id=dlgTitle>Connect a camera</h2>
-      <p class=desc>An RTSP URL, or a webcam index such as <code>0</code>.</p>
+      <h2 id=dlgTitle>Connect a source</h2>
+      <p class=desc>An RTSP/HTTP stream URL, or a webcam index such as <code>0</code>.</p>
     </div>
     <label class=sr for=url>Stream URL</label>
     <input id=url class=input autocomplete=off spellcheck=false
            placeholder="rtsp://user:pass@192.168.1.64:554/stream1">
+    <div class=examples>
+      <button type=button data-fill="0">webcam 0</button>
+      <button type=button data-fill="rtsp://127.0.0.1:8554/live">demo rtsp</button>
+    </div>
     <div id=msg></div>
     <div class=footer>
       <button id=cancel class="btn btn-outline">Cancel</button>
@@ -162,7 +219,8 @@ body{margin:0;background:#000;color:hsl(var(--foreground));overflow:hidden;
 
 <script>
 const $ = id => document.getElementById(id);
-const overlay = $('overlay'), bar = $('bar'), video = $('video'), msg = $('msg');
+const overlay = $('overlay'), bar = $('bar'), top = $('top'),
+      video = $('video'), msg = $('msg');
 
 const MAXIMIZE = '<path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/>' +
                  '<path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/>';
@@ -191,6 +249,23 @@ function setLive(on) {
   }
 }
 
+function setStatus(cls, text) {
+  $('statusPill').className = 'pill ' + cls;
+  $('statusText').textContent = text;
+}
+
+// Render the per-class tally as chips instead of a run-on string.
+function renderChips(counts) {
+  const box = $('chips');
+  box.innerHTML = '';
+  for (const [k, v] of Object.entries(counts || {})) {
+    const el = document.createElement('span');
+    el.className = 'chip';
+    el.innerHTML = k + ' <b>' + v + '</b>';
+    box.appendChild(el);
+  }
+}
+
 // A looping file source reports a brief drop at every EOF, and RTSP cameras
 // blip when they reconnect. Only fall back to the idle screen once the source
 // has been down for a few polls, so the view does not flicker.
@@ -203,18 +278,23 @@ async function poll() {
     else if (down >= 4) setLive(false);
 
     if (d.connected) {
-      const c = Object.entries(d.counts).map(([k, v]) => k + ' ' + v).join('   ');
-      $('stats').textContent = d.fps.toFixed(1) + ' fps · ' + d.objects +
-                               ' objects' + (c ? ' · ' + c : '');
+      setStatus('on', 'live');
+      $('stats').innerHTML = d.fps.toFixed(1) + ' <span class=dim>fps</span> · ' +
+                             d.objects + ' <span class=dim>objects</span>';
+      renderChips(d.counts);
       $('srcLabel').textContent = d.source;
     } else if (d.source) {
-      $('stats').textContent = d.error ? 'reconnecting' : 'connecting';
+      setStatus('warn', d.error ? 'reconnecting' : 'connecting');
+      $('stats').textContent = d.error ? 'reconnecting…' : 'connecting…';
+      renderChips(null);
       $('srcLabel').textContent = d.source;
     } else {
+      setStatus('', 'no source');
       $('stats').textContent = 'no source connected';
+      renderChips(null);
       $('srcLabel').textContent = '';
     }
-  } catch (e) { $('stats').textContent = 'server offline'; }
+  } catch (e) { setStatus('', 'offline'); $('stats').textContent = 'server offline'; }
 }
 setInterval(poll, 1000); poll();
 
@@ -238,10 +318,13 @@ $('go').onclick = async () => {
 };
 
 $('srcBtn').onclick = openDialog;
+$('idleBtn').onclick = openDialog;
 $('cancel').onclick = closeDialog;
 $('close').onclick = closeDialog;
 overlay.addEventListener('click', e => { if (e.target === overlay) closeDialog(); });
 $('url').addEventListener('keydown', e => { if (e.key === 'Enter') $('go').click(); });
+document.querySelectorAll('.examples button').forEach(b =>
+  b.onclick = () => { $('url').value = b.dataset.fill; $('url').focus(); });
 
 $('fsBtn').onclick = () => document.fullscreenElement
   ? document.exitFullscreen() : document.documentElement.requestFullscreen();
@@ -256,13 +339,15 @@ addEventListener('keydown', e => {
   if (e.key === 'f' && !overlay.classList.contains('show')) $('fsBtn').click();
 });
 
-// Hide the control bar during a demo, bring it back on any input.
+// Hide the chrome during a demo, bring it back on any input.
 let timer;
 function wake() {
-  bar.classList.remove('hide');
+  bar.classList.remove('hide'); top.classList.remove('hide');
   clearTimeout(timer);
   timer = setTimeout(() => {
-    if (!overlay.classList.contains('show')) bar.classList.add('hide');
+    if (!overlay.classList.contains('show')) {
+      bar.classList.add('hide'); top.classList.add('hide');
+    }
   }, 3000);
 }
 addEventListener('mousemove', wake); addEventListener('touchstart', wake); wake();

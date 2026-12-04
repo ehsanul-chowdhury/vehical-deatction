@@ -9,7 +9,7 @@ REM starts them in the right order with a pause in between.
 setlocal
 cd /d "%~dp0"
 
-set "CLIP=demo\dhaka\EEE_project_demo.mp4"
+set "CLIP=demo\dhaka\roadwatch_demo.mp4"
 
 if not exist ".venv\Scripts\python.exe" (
     echo [ERROR] No virtual environment found. Run setup.bat first.
@@ -17,8 +17,8 @@ if not exist ".venv\Scripts\python.exe" (
     pause
     exit /b 1
 )
-if not exist "models\EEE_project_yolov9s.onnx" (
-    echo [ERROR] Missing models\EEE_project_yolov9s.onnx - copy it into models\
+if not exist "models\roadwatch_yolov9s.onnx" (
+    echo [ERROR] Missing models\roadwatch_yolov9s.onnx - copy it into models\
     echo.
     pause
     exit /b 1
@@ -38,7 +38,7 @@ REM "start" passes this environment on to the detector window.
 set "OPENCV_FFMPEG_CAPTURE_OPTIONS=rtsp_flags;listen|rtsp_transport;tcp"
 
 echo Starting the detector in a second window ...
-start "EEE detector" cmd /k ".venv\Scripts\python.exe detect.py --source rtsp://127.0.0.1:8554/live"
+start "RoadWatch detector" cmd /k ".venv\Scripts\python.exe detect.py --source rtsp://127.0.0.1:8554/live"
 
 echo Waiting for it to listen on port 8554 ...
 timeout /t 6 /nobreak >nul

@@ -1,13 +1,26 @@
 # Local inference only. Training runs on Kaggle, which installs its own stack.
 #
-# opencv 4.10 ships a cp37-abi3 wheel, so it works on Python 3.14.
+# opencv 4.10 ships a cp37-abi3 wheel, so it works up to Python 3.14.
 # Newer releases need macOS 13+.
 opencv-python==4.10.0.84
 numpy>=1.26
 
-# Optional, roughly 2x faster than the OpenCV DNN fallback.
-# Needs Python <=3.12. On a CUDA machine install onnxruntime-gpu instead.
+# Inference backend. Pick ONE of the following and uncomment it:
+#
+#   GPU (recommended) - NVIDIA CUDA machine, real-time at 640px:
+# onnxruntime-gpu==1.19.2
+#
+#   CPU only - portable fallback, roughly half the speed of the GPU build:
 # onnxruntime==1.19.2
+#
+# Both need Python <=3.12 (no wheels above that yet). With neither installed
+# the detector still runs on the slower OpenCV DNN backend bundled above.
+
+# Only needed by run-demo.bat / demo/rtsp_server.py (bundles ffmpeg).
+# av>=12
 
 # Only needed to push training notebooks to Kaggle.
 # kaggle>=1.6
+
+# Dev only - run the test suite with `pytest`.
+# pytest>=8

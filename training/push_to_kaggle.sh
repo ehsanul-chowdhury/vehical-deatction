@@ -22,10 +22,10 @@ fi
 # Kaggle rejects the push unless the title slugifies to the id, so TITLE and
 # SLUG are kept in lockstep and the title carries no punctuation.
 case "$MODE" in
-  15class) NB="EEE_project_train_15class.ipynb"; SLUG="eee-project-yolov9-15class"
-            TITLE="EEE project YOLOv9 15class"; SOURCES='' ;;
-  10class) NB="EEE_project_train_10class.ipynb";  SLUG="eee-project-yolov9-10class"
-            TITLE="EEE project YOLOv9 10class"; SOURCES='"ehsanulc/eee-project-vehicle-dataset"' ;;
+  15class) NB="roadwatch_train_15class.ipynb"; SLUG="roadwatch-yolov9-15class"
+            TITLE="RoadWatch YOLOv9 15class"; SOURCES='' ;;
+  10class) NB="roadwatch_train_10class.ipynb";  SLUG="roadwatch-yolov9-10class"
+            TITLE="RoadWatch YOLOv9 10class"; SOURCES='"ehsanulc/eee-project-vehicle-dataset"' ;;
   *) echo "unknown mode: $MODE (use 15class or 10class)" >&2; exit 2 ;;
 esac
 

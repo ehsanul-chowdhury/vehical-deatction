@@ -7,8 +7,8 @@ KAGGLE="$ROOT/.venv/bin/kaggle"
 USER_NAME="${1:?usage: $0 <kaggle-username> [15class|10class]}"
 MODE="${2:-15class}"
 case "$MODE" in
-  15class) SLUG="eee-project-yolov9-15class" ;;
-  10class) SLUG="eee-project-yolov9-10class" ;;
+  15class) SLUG="roadwatch-yolov9-15class" ;;
+  10class) SLUG="roadwatch-yolov9-10class" ;;
   *) echo "unknown mode: $MODE" >&2; exit 2 ;;
 esac
 REF="$USER_NAME/$SLUG"

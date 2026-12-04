@@ -1,4 +1,11 @@
-"""YOLOv9 ONNX inference."""
+"""YOLOv9 ONNX inference, GPU-first.
+
+onnxruntime is the primary backend and is pointed at the GPU whenever the
+machine has one: TensorRT and CUDA are tried before the CPU, and FP16 is used
+automatically when the export or the --half flag asks for it. OpenCV's DNN
+module is kept only as a last-resort fallback so the project still runs on a
+box with no onnxruntime at all.
+"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -9,6 +16,16 @@ import numpy as np
 FALLBACK_CLASSES = [
     "bicycle", "bike", "boat", "bus", "car", "cng", "easybike", "horsecart",
     "launch", "leguna", "rickshaw", "tractor", "truck", "van", "wheelbarrow",
+]
+
+# Preference order when no explicit provider list is given. Each GPU backend
+# falls through to the next if it is not installed or the hardware is absent,
+# and CPU is always the final catch-all.
+GPU_PROVIDERS = [
+    "TensorrtExecutionProvider",
+    "CUDAExecutionProvider",
+    "CoreMLExecutionProvider",
+    "CPUExecutionProvider",
 ]
 
 
@@ -46,9 +63,18 @@ def load_classes(model: Path, explicit: Path | None = None) -> list[str]:
     return list(FALLBACK_CLASSES)
 
 
+# A fixed palette keyed by class id. Computing it once avoids seeding a fresh
+# RNG on every drawn box, and keeps a class the same colour across frames.
+_COLORS: dict[int, tuple[int, int, int]] = {}
+
+
 def color_for(index: int) -> tuple[int, int, int]:
-    rng = np.random.default_rng(index * 97 + 11)
-    return tuple(int(v) for v in rng.integers(60, 255, 3))
+    color = _COLORS.get(index)
+    if color is None:
+        rng = np.random.default_rng(index * 97 + 11)
+        color = tuple(int(v) for v in rng.integers(60, 255, 3))
+        _COLORS[index] = color
+    return color
 
 
 def letterbox(img, size: int):
@@ -78,34 +104,72 @@ def draw(frame, detections, classes) -> None:
 class Detector:
     """Runs an exported YOLOv9 ONNX model.
 
-    Uses onnxruntime when available and falls back to OpenCV's DNN module,
-    which keeps PyTorch out of the local install.
+    Prefers onnxruntime on the GPU (TensorRT or CUDA) and falls back, in order,
+    to onnxruntime on the CPU and finally to OpenCV's DNN module, which keeps
+    PyTorch out of the local install. ``backend`` reports which one won so the
+    startup banner can show it.
     """
 
     def __init__(self, model: Path, imgsz: int = 640, conf: float = 0.35,
                  iou: float = 0.45, classes: list[str] | None = None,
-                 stretch: bool = False, providers: list[str] | None = None):
+                 stretch: bool = False, providers: list[str] | None = None,
+                 device_id: int = 0, half: bool = False):
         self.imgsz, self.conf, self.iou = imgsz, conf, iou
         self.classes = list(classes) if classes else list(FALLBACK_CLASSES)
         self.stretch = stretch
         self.session = None
+        self._dtype = np.float32
 
         try:
-            import onnxruntime as ort
-
-            opts = ort.SessionOptions()
-            opts.intra_op_num_threads = 0
-            available = ort.get_available_providers()
-            wanted = providers or ["CUDAExecutionProvider", "CPUExecutionProvider"]
-            use = [p for p in wanted if p in available] or ["CPUExecutionProvider"]
-            self.session = ort.InferenceSession(str(model), opts, providers=use)
-            self.input_name = self.session.get_inputs()[0].name
-            self.backend = f"onnxruntime:{use[0].replace('ExecutionProvider', '')}"
+            self._init_onnxruntime(model, providers, device_id, half)
         except Exception:
+            # No onnxruntime, or it could not place the model on any provider.
             self.net = cv2.dnn.readNetFromONNX(str(model))
             self.net.setPreferableBackend(cv2.dnn.DNN_BACKEND_OPENCV)
             self.net.setPreferableTarget(cv2.dnn.DNN_TARGET_CPU)
             self.backend = "opencv-dnn:CPU"
+
+    def _init_onnxruntime(self, model, providers, device_id, half) -> None:
+        import onnxruntime as ort
+
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 0                  # let ORT pick the thread count
+        opts.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_ALL
+
+        available = ort.get_available_providers()
+        wanted = providers or GPU_PROVIDERS
+        use = [p for p in wanted if p in available] or ["CPUExecutionProvider"]
+
+        # Per-provider options: pin the CUDA/TensorRT device and let TensorRT
+        # build an FP16 engine and cache it so the slow first-run build is paid
+        # only once.
+        provider_options = []
+        for p in use:
+            if p == "CUDAExecutionProvider":
+                provider_options.append({"device_id": device_id})
+            elif p == "TensorrtExecutionProvider":
+                provider_options.append({
+                    "device_id": device_id,
+                    "trt_fp16_enable": half,
+                    "trt_engine_cache_enable": True,
+                })
+            else:
+                provider_options.append({})
+
+        self.session = ort.InferenceSession(
+            str(model), opts, providers=use, provider_options=provider_options)
+        inp = self.session.get_inputs()[0]
+        self.input_name = inp.name
+        # Feed FP16 when the export itself is FP16, or when --half was asked for
+        # on a GPU run. A CPU run stays FP32 because ORT's CPU kernels do not
+        # gain from half precision.
+        on_gpu = any(p in use[0] for p in ("CUDA", "Tensorrt"))
+        if "float16" in str(inp.type) or (half and on_gpu):
+            self._dtype = np.float16
+        active = self.session.get_providers()[0]
+        short = active.replace("ExecutionProvider", "")
+        precision = "fp16" if self._dtype == np.float16 else "fp32"
+        self.backend = f"onnxruntime:{short}:{precision}"
 
     def _forward(self, blob: np.ndarray) -> np.ndarray:
         if self.session is not None:
@@ -113,9 +177,8 @@ class Detector:
         self.net.setInput(blob)
         return self.net.forward()
 
-    def __call__(self, frame):
-        nc = len(self.classes)
-
+    def _preprocess(self, frame):
+        """frame (BGR, HxWx3) -> (blob NCHW, scale_x, scale_y, pad_x, pad_y)."""
         if self.stretch:
             # The 10-class export was resized "640x640 (Stretch)". Letterboxing
             # here instead would be a train/serve preprocessing mismatch.
@@ -126,8 +189,15 @@ class Detector:
             img, r, padx, pady = letterbox(frame, self.imgsz)
             rx = ry = r
 
-        blob = img[:, :, ::-1].transpose(2, 0, 1)[None].astype(np.float32) / 255.0
-        out = np.asarray(self._forward(np.ascontiguousarray(blob)))
+        # BGR->RGB, HWC->CHW, add batch, scale to 0..1 in the model's dtype.
+        blob = img[:, :, ::-1].transpose(2, 0, 1)[None]
+        blob = np.ascontiguousarray(blob, dtype=self._dtype) / self._dtype(255)
+        return blob, rx, ry, padx, pady
+
+    def __call__(self, frame):
+        nc = len(self.classes)
+        blob, rx, ry, padx, pady = self._preprocess(frame)
+        out = np.asarray(self._forward(blob))
         if out.ndim == 3:
             out = out[0]
 
@@ -139,6 +209,7 @@ class Detector:
             raise RuntimeError(
                 f"ONNX output {out.shape} implies {out.shape[1] - 4} classes but the "
                 f"class list has {nc}. Point --names at the matching .classes.txt.")
+        out = out.astype(np.float32, copy=False)      # scores/boxes back to fp32
 
         scores = out[:, 4:]
         cls_id = scores.argmax(1)
@@ -155,7 +226,11 @@ class Detector:
         w, h = box[:, 2] / rx, box[:, 3] / ry
         rects = np.stack([x, y, w, h], 1)
 
-        idxs = cv2.dnn.NMSBoxes(rects.tolist(), cls_score.tolist(), self.conf, self.iou)
+        # Class-aware NMS: shift each class into its own coordinate band so a car
+        # box never suppresses an overlapping bus box. One NMS call stays fast.
+        offset = (cls_id.astype(np.float32) * (max(frame.shape[:2]) + 1))[:, None]
+        nms_rects = rects + np.hstack([offset, offset, np.zeros_like(offset), np.zeros_like(offset)])
+        idxs = cv2.dnn.NMSBoxes(nms_rects.tolist(), cls_score.tolist(), self.conf, self.iou)
         if len(idxs) == 0:
             return []
 
